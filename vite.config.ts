@@ -3,18 +3,23 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: process.env.BASE_PATH || '/genesix/',
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 1200
+  },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
-        name: 'Genesix 3D - WebGL Experience',
+        name: 'Genesix Spatial — 3D, AR & VR Catalog',
         short_name: 'Genesix 3D',
-        description: 'An interactive Three.js 3D WebGL Progressive Web App',
-        theme_color: '#0a0a0a',
-        background_color: '#0a0a0a',
+        description:
+          'Curated 3D asset catalog with interactive PBR studio inspection, iOS AR Quick Look, Android WebXR, and VR showrooms.',
+        theme_color: '#070709',
+        background_color: '#070709',
         display: 'standalone',
-        orientation: 'portrait-primary',
+        orientation: 'any',
         icons: [
           {
             src: 'pwa-192x192.png',
@@ -41,10 +46,40 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}']
+        // Precache app shell & lightweight thumbnails; stream-cache heavy GLBs on demand
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webmanifest}'],
+        globIgnores: ['models/**'],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            urlPattern: /\.glb$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'genesix-glb-models-v1',
+              expiration: {
+                maxEntries: 16,
+                maxAgeSeconds: 60 * 60 * 24 * 30
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          },
+          {
+            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'genesix-google-fonts-v1',
+              expiration: {
+                maxEntries: 12,
+                maxAgeSeconds: 60 * 60 * 24 * 365
+              }
+            }
+          }
+        ]
       },
       devOptions: {
-        enabled: true
+        enabled: false
       }
     })
   ]

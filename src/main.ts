@@ -1,57 +1,101 @@
 import './style.css';
-import { ThreeScene } from './scene';
 import { registerSW } from 'virtual:pwa-register';
+import { getAssetById } from './data/catalog';
+import { detectXRCapabilities } from './engine/capabilities';
+import { XRLaunchModal } from './engine/quicklook';
+import { CatalogPage } from './components/CatalogPage';
+import { ViewerPage } from './components/ViewerPage';
+import { XRCapabilities } from './types';
 
-// Initialize Three.js 3D Scene
-const canvas = document.querySelector<HTMLCanvasElement>('#webgl-canvas');
-
-if (!canvas) {
-  throw new Error('WebGL Canvas element not found in DOM.');
+const appRoot = document.querySelector<HTMLElement>('#app');
+if (!appRoot) {
+  throw new Error('Root #app element not found.');
 }
 
-const scene = new ThreeScene(canvas);
+let activeView: CatalogPage | ViewerPage | null = null;
+let cachedCaps: XRCapabilities | null = null;
+const xrModal = new XRLaunchModal();
 
-// PWA Service Worker Registration & Offline Support
-const statusPill = document.querySelector<HTMLDivElement>('#pwa-status');
-const statusText = document.querySelector<HTMLSpanElement>('#pwa-status-text');
-
-function updateNetworkStatus() {
-  if (!statusPill || !statusText) return;
-
-  if (navigator.onLine) {
-    statusPill.classList.remove('offline');
-    statusText.textContent = 'Online';
-  } else {
-    statusPill.classList.add('offline');
-    statusText.textContent = 'Offline Mode';
-  }
+function syncNetworkBadge(): void {
+  const pill = document.querySelector<HTMLElement>('#pwa-status');
+  const text = document.querySelector<HTMLElement>('#pwa-status-text');
+  if (!pill || !text) return;
+  const online = navigator.onLine;
+  pill.classList.toggle('is-offline', !online);
+  text.textContent = online ? 'Online' : 'Offline';
 }
 
-window.addEventListener('online', updateNetworkStatus);
-window.addEventListener('offline', updateNetworkStatus);
-updateNetworkStatus();
+window.addEventListener('online', syncNetworkBadge);
+window.addEventListener('offline', syncNetworkBadge);
 
-// Register auto-updating Service Worker from vite-plugin-pwa
+// Auto-update Service Worker with offline support
 const updateSW = registerSW({
   immediate: true,
   onNeedRefresh() {
-    console.log('[PWA] New update available, updating service worker...');
     updateSW(true);
   },
   onOfflineReady() {
-    console.log('[PWA] Application is cached and ready to work offline.');
-  },
-  onRegisteredSW(swUrl, registration) {
-    console.log(`[PWA] Service Worker registered at: ${swUrl}`, registration);
-  },
-  onRegisterError(error) {
-    console.error('[PWA] Service Worker registration failed:', error);
+    console.log('[Genesix PWA] App shell cached and ready offline.');
   }
 });
 
-// Expose scene pulse for interactive keyboard testing
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space') {
-    scene.triggerPulse();
+function navigate(hash: string): void {
+  window.location.hash = hash;
+}
+
+async function renderRoute(): Promise<void> {
+  if (!cachedCaps) {
+    cachedCaps = await detectXRCapabilities();
   }
+
+  activeView?.dispose();
+  activeView = null;
+  xrModal.close();
+
+  const hash = window.location.hash || '#/';
+  const assetMatch = hash.match(/^#\/asset\/([a-z0-9-]+)$/i);
+
+  if (assetMatch) {
+    const asset = getAssetById(assetMatch[1]);
+    if (asset) {
+      document.title = `${asset.title} — Genesix Spatial 3D`;
+      document.body.classList.add('is-viewer-route');
+      const viewer = new ViewerPage(appRoot!, asset, cachedCaps, {
+        onBack: () => navigate('#/'),
+        onOpenXRModal: (targetAsset, actions) => {
+          xrModal.open(targetAsset, cachedCaps!, {
+            onStartWebXRAR: actions.startAR,
+            onStartWebXRVR: actions.startVR,
+            activeVariant: actions.activeVariant
+          });
+        }
+      });
+      viewer.mount();
+      activeView = viewer;
+      window.scrollTo({ top: 0 });
+      return;
+    }
+  }
+
+  document.title = 'Genesix Spatial — 3D, AR & VR Asset Catalog';
+  document.body.classList.remove('is-viewer-route');
+
+  const catalog = new CatalogPage(appRoot!, cachedCaps, {
+    onOpenAsset: (id) => navigate(`#/asset/${id}`),
+    onQuickAR: (asset) => {
+      xrModal.open(asset, cachedCaps!, {
+        onStartWebXRAR: () => navigate(`#/asset/${asset.id}`),
+        onStartWebXRVR: () => navigate(`#/asset/${asset.id}`)
+      });
+    }
+  });
+  catalog.mount();
+  activeView = catalog;
+  syncNetworkBadge();
+}
+
+window.addEventListener('hashchange', () => {
+  void renderRoute();
 });
+
+void renderRoute();
