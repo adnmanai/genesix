@@ -34,7 +34,7 @@ export class CatalogPage {
 
   public mount(): void {
     const capLabel = getCapabilitySummaryLabel(this.caps);
-    const heroSwitchIds = ['tanit-stela', 'bardo-mosaic-sidi-ghrib', 'damaged-helmet'];
+    const heroSwitchIds = ['el-jem-amphitheatre', 'dougga-roman-theatre', 'shield-ksour-essef'];
     const heroQuickSwitchAssets = heroSwitchIds
       .map((id) => CATALOG_ASSETS.find((a) => a.id === id))
       .filter((a): a is CatalogAsset => Boolean(a));
@@ -89,9 +89,9 @@ export class CatalogPage {
                 heritage, in 3D &amp; XR.
               </h1>
               <p class="hero-desc">
-                Explore <strong>${heritageCount} public 3D photogrammetry scans</strong> from
-                Carthage, the Tophet of Salammbô, Byrsa Hill, the Bardo Museum, Zaghouan, Kairouan,
-                the Medina of Tunis, and Sidi Bou Said—paired with an offline WebXR AR/VR lab.
+                Explore <strong>${heritageCount} museum-grade 3D digital twins</strong>—up to
+                <strong>5M polygons</strong>—featuring El Jem, Dougga, Thuburbo Majus, Bulla Regia,
+                Carthage, Hannibal, the Bardo Museum, and Kairouan.
               </p>
 
               <div class="hero-actions">
@@ -143,11 +143,11 @@ export class CatalogPage {
                   >
                     <span class="switch-swatch" style="background:${asset.accentColor}"></span>
                     <span>${
-                      asset.id === 'tanit-stela'
-                        ? 'Tanit Stela'
-                        : asset.id === 'bardo-mosaic-sidi-ghrib'
-                          ? 'Bardo Mosaic'
-                          : 'WebXR GLB'
+                      asset.id === 'el-jem-amphitheatre'
+                        ? 'El Jem (4.9M)'
+                        : asset.id === 'dougga-roman-theatre'
+                          ? 'Dougga (1.5M)'
+                          : 'Ksour Essef'
                     }</span>
                   </button>`
                   )
@@ -438,7 +438,9 @@ export class CatalogPage {
         const isHeritage = asset.sourceType === 'sketchfab';
         const metricText = isHeritage
           ? asset.faceCount
-            ? `${Math.round(asset.faceCount / 1000)}k poly`
+            ? asset.faceCount >= 1_000_000
+              ? `${(asset.faceCount / 1_000_000).toFixed(1)}M poly`
+              : `${Math.round(asset.faceCount / 1000)}k poly`
             : '3D Scan'
           : `${(asset.fileSizeMB ?? 0).toFixed(1)} MB`;
 
