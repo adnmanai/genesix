@@ -292,6 +292,10 @@ export class SpatialViewerEngine {
     this.clearCurrentModel();
     this.currentAsset = asset;
 
+    if (!asset.modelFile) {
+      return null;
+    }
+
     const url = resolveAssetUrl(asset.modelFile);
 
     return new Promise((resolve) => {
@@ -445,7 +449,7 @@ export class SpatialViewerEngine {
             this.callbacks.onProgress?.(pct, progress.loaded, progress.total);
           } else {
             // Fallback smooth estimate when Content-Length is omitted
-            const approxMB = asset.fileSizeMB * 1024 * 1024;
+            const approxMB = (asset.fileSizeMB ?? 5) * 1024 * 1024;
             const pct = Math.min(95, Math.round((progress.loaded / Math.max(approxMB, 1)) * 100));
             this.callbacks.onProgress?.(pct, progress.loaded, approxMB);
           }

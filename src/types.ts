@@ -1,4 +1,6 @@
-export type AssetCategory = 'all' | 'tech' | 'furniture' | 'fashion' | 'art';
+export type AssetCategory = 'all' | 'carthage' | 'tunisia' | 'pbr-lab';
+
+export type AssetSourceType = 'local-glb' | 'sketchfab';
 
 export type LightingPresetId = 'studio' | 'showroom' | 'gallery' | 'nocturne';
 
@@ -51,10 +53,22 @@ export interface CatalogAsset {
   title: string;
   subtitle: string;
   category: Exclude<AssetCategory, 'all'>;
+  sourceType: AssetSourceType;
   description: string;
-  modelFile: string;
+  /** Local bundled GLB path (for sourceType === 'local-glb') */
+  modelFile?: string;
+  /** Sketchfab model UID (for sourceType === 'sketchfab') */
+  sketchfabUid?: string;
+  /** Official Sketchfab viewer/download page URL */
+  sketchfabUrl?: string;
+  /** Photogrammetry face count (for Sketchfab heritage scans) */
+  faceCount?: number;
+  /** Historical location / museum */
+  location?: string;
+  /** Historical era */
+  era?: string;
   thumbnailFile: string;
-  fileSizeMB: number;
+  fileSizeMB?: number;
   /** Real-world height in meters for AR 1:1 placement */
   realWorldHeightM: number;
   dimensionsLabel: string;

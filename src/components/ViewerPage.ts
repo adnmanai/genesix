@@ -1,4 +1,5 @@
 import { CatalogAsset, LightingPresetId, ModelStats, XRCapabilities } from '../types';
+import { getSketchfabEmbedUrl } from '../data/catalog';
 import { LIGHTING_PRESET_LIST } from '../engine/studio';
 import { ProjectedHotspot, SpatialViewerEngine } from '../engine/viewer';
 
@@ -39,6 +40,116 @@ export class ViewerPage {
   }
 
   public mount(): void {
+    if (this.asset.sourceType === 'sketchfab' && this.asset.sketchfabUid) {
+      this.mountSketchfabViewer();
+      return;
+    }
+    this.mountLocalGLBViewer();
+  }
+
+  private mountSketchfabViewer(): void {
+    const embedUrl = getSketchfabEmbedUrl(this.asset.sketchfabUid!, true);
+
+    this.root.innerHTML = `
+      <div class="viewer-shell">
+        <iframe
+          class="sketchfab-full-iframe"
+          src="${embedUrl}"
+          title="${this.asset.title}"
+          allow="autoplay; fullscreen; xr-spatial-tracking"
+          allowfullscreen
+        ></iframe>
+
+        <header class="viewer-topbar">
+          <div class="viewer-top-left">
+            <button class="icon-text-btn" id="viewer-back-btn" aria-label="Back to catalog">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+              <span>Catalog</span>
+            </button>
+            <div class="viewer-asset-meta">
+              <span class="viewer-cat">${this.asset.location || this.asset.category}</span>
+              <h1 class="viewer-title">${this.asset.title}</h1>
+            </div>
+          </div>
+
+          <div class="viewer-top-right">
+            <a
+              class="btn btn-secondary btn-sm"
+              href="${this.asset.sketchfabUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              <span>Download GLB</span>
+            </a>
+            <button class="btn btn-primary btn-sm" id="viewer-ar-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 8v8M8 12h8"/></svg>
+              <span>Share / AR</span>
+            </button>
+            <button class="icon-btn" id="viewer-inspector-toggle" aria-label="Toggle heritage info" title="Historical Info">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <aside class="inspector-drawer" id="inspector-drawer" aria-hidden="true">
+          <div class="inspector-head">
+            <div>
+              <span class="eyebrow">Heritage Archive</span>
+              <h2>${this.asset.title}</h2>
+            </div>
+            <button class="icon-btn xs" id="inspector-close" aria-label="Close inspector">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <div class="inspector-content">
+            <p class="inspector-desc">${this.asset.description}</p>
+
+            <div class="inspector-section">
+              <span class="inspector-label">Site &amp; Provenance</span>
+              <div class="telemetry-grid">
+                <div class="telemetry-cell"><span>${this.asset.location || 'Tunisia'}</span><small>Location</small></div>
+                <div class="telemetry-cell"><span>${this.asset.era || 'Heritage'}</span><small>Period</small></div>
+                <div class="telemetry-cell"><span class="mono">${this.asset.faceCount ? this.asset.faceCount.toLocaleString() : '—'}</span><small>Polygons</small></div>
+                <div class="telemetry-cell"><span>${this.asset.dimensionsLabel}</span><small>Est. Scale</small></div>
+              </div>
+            </div>
+
+            <div class="inspector-section">
+              <span class="inspector-label">Materials &amp; Capture</span>
+              <div class="chip-wrap">
+                ${this.asset.extensions.map((ext) => `<span class="ext-chip">${ext}</span>`).join('')}
+              </div>
+            </div>
+
+            <div class="inspector-section inspector-credit">
+              <span class="inspector-label">Attribution &amp; License</span>
+              <p>${this.asset.attribution} · ${this.asset.license}</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    `;
+
+    this.root.querySelector('#viewer-back-btn')?.addEventListener('click', () => {
+      this.callbacks.onBack();
+    });
+    this.root.querySelector('#viewer-ar-btn')?.addEventListener('click', () => {
+      this.callbacks.onOpenXRModal(this.asset, {
+        startAR: () => undefined,
+        startVR: () => undefined,
+        activeVariant: null
+      });
+    });
+    this.root.querySelector('#viewer-inspector-toggle')?.addEventListener('click', () => {
+      this.setInspectorOpen(!this.inspectorOpen);
+    });
+    this.root.querySelector('#inspector-close')?.addEventListener('click', () => {
+      this.setInspectorOpen(false);
+    });
+  }
+
+  private mountLocalGLBViewer(): void {
     this.root.innerHTML = `
       <div class="viewer-shell">
         <div class="viewer-canvas-host" id="viewer-canvas-host"></div>
@@ -52,7 +163,7 @@ export class ViewerPage {
             <div class="progress-track"><div class="progress-fill" id="viewer-progress-fill"></div></div>
             <div class="viewer-loading-meta mono">
               <span id="viewer-progress-pct">0%</span>
-              <span>${this.asset.fileSizeMB.toFixed(1)} MB</span>
+              <span>${(this.asset.fileSizeMB ?? 0).toFixed(1)} MB</span>
             </div>
           </div>
         </div>
@@ -249,7 +360,6 @@ export class ViewerPage {
   private renderHotspots(projected: ProjectedHotspot[]): void {
     if (!this.hotspotsLayer || !this.hotspotsEnabled) return;
 
-    // Update or create pins cleanly without layout thrash
     for (let i = 0; i < projected.length; i++) {
       const p = projected[i];
       let btn = this.hotspotsLayer.querySelector<HTMLButtonElement>(
@@ -332,6 +442,9 @@ export class ViewerPage {
           : ''
       }
 
+      ${
+        this.asset.hotspots.length > 0
+          ? `
       <div class="inspector-section">
         <span class="inspector-label">Interactive Hotspots</span>
         <div class="hotspot-list">
@@ -348,7 +461,9 @@ export class ViewerPage {
             )
             .join('')}
         </div>
-      </div>
+      </div>`
+          : ''
+      }
 
       <div class="inspector-section inspector-credit">
         <span class="inspector-label">Source & License</span>
@@ -418,7 +533,6 @@ export class ViewerPage {
       this.closeHotspotCard();
     });
 
-    // Lighting presets
     this.root.querySelectorAll<HTMLButtonElement>('[data-lighting]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.lighting as LightingPresetId;
@@ -430,7 +544,6 @@ export class ViewerPage {
       });
     });
 
-    // Camera presets
     this.root.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const cam = btn.dataset.cam as 'hero' | 'detail' | 'side' | 'top';
@@ -439,7 +552,6 @@ export class ViewerPage {
       });
     });
 
-    // Inspection toggles
     this.root.querySelector('#toggle-rotate')?.addEventListener('click', (e) => {
       this.autoRotate = !this.autoRotate;
       this.engine?.setAutoRotate(this.autoRotate);

@@ -77,7 +77,7 @@ async function renderRoute(): Promise<void> {
     }
   }
 
-  document.title = 'Genesix Spatial — 3D, AR & VR Asset Catalog';
+  document.title = 'Genesix Spatial — Carthage & Tunisia 3D, AR & VR Catalog';
   document.body.classList.remove('is-viewer-route');
 
   const catalog = new CatalogPage(appRoot!, cachedCaps, {
