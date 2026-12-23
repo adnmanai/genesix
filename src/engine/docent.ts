@@ -1,6 +1,8 @@
 import { CatalogAsset } from '../types';
 import { getLegalBadge } from './quicklook';
 
+export type DocentMode = 'onsite' | 'deep';
+
 export interface DocentCallbacks {
   onStateChange?: (speaking: boolean) => void;
 }
@@ -64,55 +66,76 @@ export class HeritageDocentEngine {
     this.callbacks.onStateChange?.(false);
   }
 
-  public buildIntroScript(asset?: CatalogAsset | null): string {
+  public buildIntroScript(asset?: CatalogAsset | null, mode: DocentMode = 'onsite'): string {
     if (!asset) {
-      return 'Bienvenue dans Genesix, le musée numérique 3D dédié au patrimoine de Carthage et de la Tunisie. Vous pouvez explorer nos monuments UNESCO, mosaïques du Bardo et artéfacts puniques, filtrer par région sur la carte, ou me poser une question à tout moment.';
+      if (mode === 'onsite') {
+        return 'Mode visite sur place actif. Activez le bouton Autour de moi pour afficher instantanément les monuments et artéfacts les plus proches de votre position GPS.';
+      }
+      return 'Bienvenue dans Genesix, votre musée numérique 3D dédié à Carthage et au patrimoine tunisien. Utilisez la frise chronologique pour voyager de l’époque punique jusqu’à l’architecture traditionnelle, ou activez le GPS pour découvrir les sites autour de vous.';
     }
+
+    if (mode === 'onsite') {
+      const place =
+        asset.conservationStatus === 'in-situ'
+          ? `Vous pouvez l’observer directement sur site à ${asset.region}.`
+          : `Il est conservé au ${asset.currentLocation}.`;
+      return `${asset.title}. ${asset.subtitle}. ${place} Conseil d’observation : regardez ses matériaux (${asset.materialsSummary}) et pivotez le modèle 3D pour comparer avec l’architecture réelle.`;
+    }
+
     const statusText =
       asset.conservationStatus === 'in-situ'
         ? `Il est toujours conservé sur place : ${asset.currentLocation}.`
         : asset.conservationStatus === 'museum'
           ? `Il est aujourd’hui conservé au ${asset.currentLocation}.`
           : `Il s’agit d’une archive ou reconstitution numérique.`;
-    return `${asset.title}. ${asset.era}. ${asset.historicalContext} ${statusText}`;
+
+    return `${asset.title}. Période : ${asset.era}. Origine : ${asset.originPlace}. ${asset.historicalContext} ${statusText} Source de référence : ${asset.referenceLabel}.`;
   }
 
-  public answerQuestion(question: string, asset?: CatalogAsset | null): string {
+  public answerQuestion(
+    question: string,
+    asset?: CatalogAsset | null,
+    mode: DocentMode = 'onsite'
+  ): string {
     const q = question.toLowerCase();
 
     if (!asset) {
+      if (q.includes('gps') || q.includes('proche') || q.includes('autour')) {
+        return 'Cliquez sur « Autour de moi (GPS) » dans la barre de filtres ou sur la carte de Tunisie. L’application PWA calcule la distance exacte vers chaque site et trie le catalogue du plus proche au plus éloigné.';
+      }
       if (q.includes('licence') || q.includes('légal') || q.includes('droit') || q.includes('commercial')) {
-        return 'Les modèles CC BY 4.0 sont téléchargeables et utilisables même à titre commercial avec crédit obligatoire. Les modèles CC BY-NC-SA (comme Tanit XR ou Hannibal) sont réservés aux projets éducatifs et non commerciaux. Les très grands scans (4 à 5 millions de polygones) sont consultables en ligne via l’intégration officielle Sketchfab.';
+        return 'Les modèles CC BY 4.0 sont téléchargeables et utilisables même à titre commercial avec crédit obligatoire. Les modèles CC BY-NC-SA (Tanit XR, Hannibal) sont réservés aux projets éducatifs et culturels non lucratifs. Les scans de 4 à 5M polygones restent en consultation interactive officielle Sketchfab.';
       }
-      if (q.includes('carthage') || q.includes('punique') || q.includes('tanit')) {
-        return 'Carthage réunit ici les stèles de Tanit du Tophet de Salammbô, les statues de la colline de Byrsa, les Villas romaines, le buste d’Hannibal Barca, Baal Hammon, la cuirasse de Ksour Essef et le navire punique de Marsala. Utilisez la recherche ou cliquez sur Carthage sur la carte pour tout afficher.';
+      if (q.includes('époque') || q.includes('temps') || q.includes('siècle')) {
+        return 'La frise chronologique en haut du catalogue vous permet de filtrer en un clic : Carthage punique, Afrique romaine, Médiéval & islamique, ou Traditionnel & moderne.';
       }
-      if (q.includes('bardo') || q.includes('mosaïque') || q.includes('mosaique')) {
-        return 'Nous présentons cinq mosaïques majeures conservées au Musée National du Bardo : Thésée et le Labyrinthe, Nicentius, le Triclinium d’El Jem, Sidi Ghrib et la mosaïque nilotique d’El Alia.';
-      }
-      return 'Je suis votre guide vocal patrimonial. Ouvrez n’importe quel monument pour écouter son histoire, savoir où il se trouve exactement (in situ ou en musée) et vérifier ses droits de réutilisation 3D.';
+      return this.buildIntroScript(null, mode);
     }
 
     if (q.includes('où') || q.includes('ou ') || q.includes('musée') || q.includes('musee') || q.includes('lieu') || q.includes('trouv') || q.includes('carte') || q.includes('gps')) {
-      return `Cette pièce provient de : ${asset.originPlace}. Aujourd’hui, elle se trouve ici : ${asset.currentLocation} (coordonnées ${asset.coords.lat.toFixed(3)} degrés Nord, ${asset.coords.lng.toFixed(3)} degrés Est). Vous pouvez ouvrir Google Maps directement depuis la fiche.`;
+      return `Origine : ${asset.originPlace}. Conservation actuelle : ${asset.currentLocation} (${asset.coords.lat.toFixed(3)}°N, ${asset.coords.lng.toFixed(3)}°E). Ouvrez Google Maps depuis la fiche pour l’itinéraire.`;
     }
 
-    if (q.includes('licence') || q.includes('légal') || q.includes('legal') || q.includes('droit') || q.includes('télécharg') || q.includes('commercial') || q.includes('ar') || q.includes('vr')) {
+    if (q.includes('licence') || q.includes('légal') || q.includes('legal') || q.includes('droit') || q.includes('télécharg') || q.includes('commercial')) {
       const legal = getLegalBadge(asset.license);
       const dl = asset.isDownloadable
-        ? 'Le fichier 3D officiel est téléchargeable sur Sketchfab (GLB / USDZ / OBJ).'
-        : 'Ce modèle est actuellement proposé en consultation interactive en ligne uniquement.';
+        ? 'Fichier 3D officiel téléchargeable sur Sketchfab (GLB / USDZ / OBJ).'
+        : 'Consultation interactive en ligne uniquement.';
       return `Licence : ${asset.license} (${legal.label}). ${legal.summary} ${dl}`;
     }
 
-    if (q.includes('époque') || q.includes('epoque') || q.includes('date') || q.includes('quand') || q.includes('siècle') || q.includes('siecle')) {
-      return `Cette œuvre est datée de : ${asset.era}. ${asset.subtitle}.`;
+    if (q.includes('source') || q.includes('bibliograph') || q.includes('référence') || q.includes('reference')) {
+      return `Référence principale : ${asset.referenceLabel}. Capture 3D réalisée par ${asset.attribution} (${asset.faceCount.toLocaleString('fr-FR')} polygones).`;
     }
 
-    if (q.includes('détail') || q.includes('detail') || q.includes('taille') || q.includes('poly') || q.includes('matériau') || q.includes('materiau')) {
-      return `Ce modèle compte ${asset.faceCount.toLocaleString('fr-FR')} polygones. Matériaux : ${asset.materialsSummary}. Échelle estimée : ${asset.dimensionsLabel}. Numérisation réalisée par ${asset.attribution}.`;
+    if (q.includes('époque') || q.includes('epoque') || q.includes('date') || q.includes('quand') || q.includes('siècle')) {
+      return `Datation : ${asset.era}. ${asset.subtitle}.`;
     }
 
-    return `${asset.title} — ${asset.historicalContext} Souhaitez-vous connaître sa localisation exacte, son époque, ses détails techniques ou ses droits d’utilisation ?`;
+    if (q.includes('détail') || q.includes('detail') || q.includes('taille') || q.includes('poly') || q.includes('matériau')) {
+      return `${asset.faceCount.toLocaleString('fr-FR')} polygones · Matériaux : ${asset.materialsSummary} · Échelle estimée : ${asset.dimensionsLabel}.`;
+    }
+
+    return this.buildIntroScript(asset, mode);
   }
 }

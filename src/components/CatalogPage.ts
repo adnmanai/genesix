@@ -8,6 +8,13 @@ import {
   resolveAssetUrl
 } from '../data/catalog';
 import { getLegalBadge } from '../engine/quicklook';
+import {
+  TIME_PERIODS,
+  TimePeriodId,
+  detectTimePeriod,
+  formatDistance,
+  haversineKm
+} from '../engine/geo';
 
 export interface CatalogPageCallbacks {
   onOpenAsset: (assetId: string) => void;
@@ -26,9 +33,12 @@ export class CatalogPage {
   private root: HTMLElement;
   private callbacks: CatalogPageCallbacks;
   private selectedCategory: AssetCategory = 'all';
+  private selectedPeriod: TimePeriodId = 'all';
   private selectedStatus: 'all' | 'in-situ' | 'museum' | 'downloadable' = 'all';
+  private userCoords: { lat: number; lng: number } | null = null;
+  private geoMessage = '';
   private searchQuery = '';
-  private sortBy: 'featured' | 'polygons' | 'title' = 'featured';
+  private sortBy: 'featured' | 'polygons' | 'distance' | 'title' = 'featured';
   private featuredAsset: CatalogAsset;
   private gridEl: HTMLElement | null = null;
   private countEl: HTMLElement | null = null;
@@ -182,6 +192,21 @@ export class CatalogPage {
               <div class="section-count mono" id="catalog-count"></div>
             </div>
 
+            <div class="timeline-strip" role="tablist" aria-label="Voyager à travers les âges">
+              ${TIME_PERIODS.map(
+                (p) => `
+                <button
+                  class="timeline-btn ${p.id === this.selectedPeriod ? 'is-active' : ''}"
+                  data-period="${p.id}"
+                  role="tab"
+                  aria-selected="${p.id === this.selectedPeriod ? 'true' : 'false'}"
+                >
+                  <strong>${p.label}</strong>
+                  <span>${p.range}</span>
+                </button>`
+              ).join('')}
+            </div>
+
             <div class="filter-toolbar">
               <div class="category-pills" role="tablist" aria-label="Filtrer par type">
                 ${CATEGORIES.map(
@@ -198,6 +223,10 @@ export class CatalogPage {
               </div>
 
               <div class="toolbar-right">
+                <button class="btn btn-secondary btn-sm geo-locate-btn" id="geo-locate-btn" title="Afficher les sites les plus proches de ma position GPS">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+                  <span id="geo-locate-label">Autour de moi (GPS)</span>
+                </button>
                 <select id="status-filter" class="sort-select" aria-label="Filtrer par conservation ou licence">
                   <option value="all">Tous statuts</option>
                   <option value="in-situ">In situ (sur site)</option>
@@ -206,11 +235,13 @@ export class CatalogPage {
                 </select>
                 <select id="catalog-sort" class="sort-select" aria-label="Trier les œuvres">
                   <option value="featured">Sélection</option>
+                  <option value="distance">Plus proches (GPS)</option>
                   <option value="polygons">Détail (polygones)</option>
                   <option value="title">Titre (A–Z)</option>
                 </select>
               </div>
             </div>
+            <p class="geo-feedback" id="geo-feedback" hidden></p>
 
             <div class="asset-grid" id="asset-grid"></div>
           </section>
@@ -369,8 +400,29 @@ export class CatalogPage {
     });
 
     this.root.querySelector<HTMLSelectElement>('#catalog-sort')?.addEventListener('change', (e) => {
-      this.sortBy = (e.target as HTMLSelectElement).value as 'featured' | 'polygons' | 'title';
+      this.sortBy = (e.target as HTMLSelectElement).value as
+        | 'featured'
+        | 'polygons'
+        | 'distance'
+        | 'title';
       this.renderGrid();
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-period]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const period = btn.dataset.period as TimePeriodId;
+        this.selectedPeriod = period;
+        this.root.querySelectorAll<HTMLButtonElement>('[data-period]').forEach((b) => {
+          const active = b.dataset.period === period;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        this.renderGrid();
+      });
+    });
+
+    this.root.querySelector('#geo-locate-btn')?.addEventListener('click', () => {
+      this.activateGeolocation();
     });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-category]').forEach((btn) => {
@@ -430,9 +482,69 @@ export class CatalogPage {
     });
   }
 
+  private activateGeolocation(): void {
+    const label = this.root.querySelector('#geo-locate-label');
+    const feedback = this.root.querySelector<HTMLElement>('#geo-feedback');
+    if (!('geolocation' in navigator)) {
+      this.geoMessage = 'La géolocalisation n’est pas disponible sur cet appareil.';
+      if (feedback) {
+        feedback.textContent = this.geoMessage;
+        feedback.hidden = false;
+      }
+      return;
+    }
+
+    if (label) label.textContent = 'Localisation...';
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        this.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        this.sortBy = 'distance';
+        const sortSel = this.root.querySelector<HTMLSelectElement>('#catalog-sort');
+        if (sortSel) sortSel.value = 'distance';
+        if (label) label.textContent = 'GPS actif · Trié';
+        if (feedback) {
+          feedback.textContent = `Position détectée (${this.userCoords.lat.toFixed(3)}°N, ${this.userCoords.lng.toFixed(3)}°E) — œuvres triées par proximité réelle.`;
+          feedback.hidden = false;
+        }
+        this.renderUserPinOnMap();
+        this.renderGrid();
+      },
+      () => {
+        if (label) label.textContent = 'Autour de moi (GPS)';
+        if (feedback) {
+          feedback.textContent =
+            'Accès GPS refusé ou indisponible — vous pouvez toujours choisir un site manuellement sur la carte de Tunisie.';
+          feedback.hidden = false;
+        }
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  }
+
+  private renderUserPinOnMap(): void {
+    if (!this.userCoords) return;
+    const svg = this.root.querySelector<SVGSVGElement>('.tunisia-map-svg');
+    if (!svg) return;
+    const existing = svg.querySelector('#user-gps-pin');
+    existing?.remove();
+
+    const { lat, lng } = this.userCoords;
+    if (lat < 31.5 || lat > 38.2 || lng < 6.5 || lng > 12.2) return;
+    const { x, y } = projectTunisiaPin(lat, lng);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('id', 'user-gps-pin');
+    g.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+    g.innerHTML = `<circle r="11" fill="rgba(56,189,248,0.28)" /><circle r="4.5" fill="#38bdf8" stroke="#09090b" stroke-width="1.4" /><text x="8" y="3" font-size="8" fill="#38bdf8" font-family="JetBrains Mono, monospace">Vous</text>`;
+    svg.appendChild(g);
+  }
+
   private getFilteredAssets(): CatalogAsset[] {
     let list = CATALOG_ASSETS.filter((asset) => {
       if (this.selectedCategory !== 'all' && asset.category !== this.selectedCategory) return false;
+      if (this.selectedPeriod !== 'all' && detectTimePeriod(asset.era) !== this.selectedPeriod) {
+        return false;
+      }
       if (this.selectedStatus === 'in-situ' && asset.conservationStatus !== 'in-situ') return false;
       if (this.selectedStatus === 'museum' && asset.conservationStatus !== 'museum') return false;
       if (this.selectedStatus === 'downloadable' && !asset.isDownloadable) return false;
@@ -453,7 +565,14 @@ export class CatalogPage {
       return haystack.includes(this.searchQuery);
     });
 
-    if (this.sortBy === 'polygons') {
+    if (this.sortBy === 'distance' && this.userCoords) {
+      const { lat, lng } = this.userCoords;
+      list = [...list].sort(
+        (a, b) =>
+          haversineKm(lat, lng, a.coords.lat, a.coords.lng) -
+          haversineKm(lat, lng, b.coords.lat, b.coords.lng)
+      );
+    } else if (this.sortBy === 'polygons') {
       list = [...list].sort((a, b) => b.faceCount - a.faceCount);
     } else if (this.sortBy === 'title') {
       list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'fr'));
@@ -505,6 +624,16 @@ export class CatalogPage {
               : 'Archive';
 
         const legal = getLegalBadge(asset.license);
+        const distBadge = this.userCoords
+          ? `<span class="ext-chip dist-chip">${formatDistance(
+              haversineKm(
+                this.userCoords.lat,
+                this.userCoords.lng,
+                asset.coords.lat,
+                asset.coords.lng
+              )
+            )}</span>`
+          : '';
 
         return `
       <article class="asset-card" data-open-asset="${asset.id}">
@@ -540,6 +669,7 @@ export class CatalogPage {
             <span>${asset.era}</span>
           </div>
           <div class="asset-ext-row">
+            ${distBadge}
             <span class="ext-chip">${asset.license}</span>
             <a class="ext-chip map-chip" href="${getMapsUrl(asset.coords.lat, asset.coords.lng)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Carte ↗</a>
           </div>

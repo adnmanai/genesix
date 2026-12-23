@@ -1,5 +1,5 @@
 import { CatalogAsset } from '../types';
-import { HeritageDocentEngine } from '../engine/docent';
+import { DocentMode, HeritageDocentEngine } from '../engine/docent';
 
 interface ChatMessage {
   role: 'docent' | 'user';
@@ -10,6 +10,7 @@ export class DocentWidget {
   private container: HTMLDivElement;
   private docent: HeritageDocentEngine;
   private currentAsset: CatalogAsset | null = null;
+  private mode: DocentMode = 'onsite';
   private isOpen = false;
   private messages: ChatMessage[] = [];
   private listEl: HTMLElement | null = null;
@@ -39,7 +40,7 @@ export class DocentWidget {
     this.messages = [
       {
         role: 'docent',
-        text: this.docent.buildIntroScript(asset)
+        text: this.docent.buildIntroScript(asset, this.mode)
       }
     ];
     this.renderHeader();
@@ -50,7 +51,9 @@ export class DocentWidget {
     this.isOpen = true;
     this.container.classList.add('is-open');
     if (this.messages.length === 0) {
-      this.messages = [{ role: 'docent', text: this.docent.buildIntroScript(this.currentAsset) }];
+      this.messages = [
+        { role: 'docent', text: this.docent.buildIntroScript(this.currentAsset, this.mode) }
+      ];
       this.renderMessages();
     }
     if (autoSpeak) {
@@ -68,6 +71,20 @@ export class DocentWidget {
   public toggle(): void {
     if (this.isOpen) this.close();
     else this.open(false);
+  }
+
+  private switchMode(nextMode: DocentMode): void {
+    if (this.mode === nextMode) return;
+    this.mode = nextMode;
+    this.container.querySelectorAll<HTMLButtonElement>('[data-docent-mode]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.docentMode === nextMode);
+    });
+    const script = this.docent.buildIntroScript(this.currentAsset, this.mode);
+    this.messages.push({ role: 'docent', text: script });
+    this.renderMessages();
+    if (this.docent.speaking) {
+      this.docent.speak(script);
+    }
   }
 
   private renderShell(): void {
@@ -88,6 +105,11 @@ export class DocentWidget {
           </button>
         </div>
 
+        <div class="docent-mode-toggle" role="tablist" aria-label="Mode de narration">
+          <button class="mode-btn is-active" data-docent-mode="onsite" role="tab">Visite sur place</button>
+          <button class="mode-btn" data-docent-mode="deep" role="tab">Histoire approfondie</button>
+        </div>
+
         <div class="docent-voice-bar">
           <div class="voice-wave" id="voice-wave" aria-hidden="true">
             <span></span><span></span><span></span><span></span><span></span>
@@ -99,7 +121,7 @@ export class DocentWidget {
 
         <div class="docent-quick-chips" id="docent-quick-chips">
           <button data-q="Où se trouve cette pièce ?">Où le voir ?</button>
-          <button data-q="Quelle est son époque ?">Période</button>
+          <button data-q="Quelles sont les sources ?">Sources</button>
           <button data-q="Quels sont les droits légaux ?">Droits 3D</button>
           <button data-q="Donne-moi les détails techniques">Technique</button>
         </div>
@@ -123,13 +145,21 @@ export class DocentWidget {
     this.container.querySelector('#docent-fab')?.addEventListener('click', () => this.toggle());
     this.container.querySelector('#docent-close')?.addEventListener('click', () => this.close());
 
+    this.container.querySelectorAll<HTMLButtonElement>('[data-docent-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.switchMode(btn.dataset.docentMode as DocentMode);
+      });
+    });
+
     this.speakBtnEl?.addEventListener('click', () => {
       if (this.docent.speaking) {
         this.docent.stop();
         return;
       }
       const latestDocent = [...this.messages].reverse().find((m) => m.role === 'docent');
-      this.docent.speak(latestDocent?.text || this.docent.buildIntroScript(this.currentAsset));
+      this.docent.speak(
+        latestDocent?.text || this.docent.buildIntroScript(this.currentAsset, this.mode)
+      );
     });
 
     this.container.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((btn) => {
@@ -160,7 +190,7 @@ export class DocentWidget {
 
   private ask(question: string): void {
     this.messages.push({ role: 'user', text: question });
-    const answer = this.docent.answerQuestion(question, this.currentAsset);
+    const answer = this.docent.answerQuestion(question, this.currentAsset, this.mode);
     this.messages.push({ role: 'docent', text: answer });
     this.renderMessages();
     this.docent.speak(answer);
