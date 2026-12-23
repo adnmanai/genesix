@@ -4,6 +4,7 @@ import { getAssetById } from './data/catalog';
 import { XRLaunchModal } from './engine/quicklook';
 import { CatalogPage } from './components/CatalogPage';
 import { ViewerPage } from './components/ViewerPage';
+import { DocentWidget } from './components/DocentWidget';
 
 const appRoot = document.querySelector<HTMLElement>('#app');
 if (!appRoot) {
@@ -12,6 +13,7 @@ if (!appRoot) {
 
 let activeView: CatalogPage | ViewerPage | null = null;
 const xrModal = new XRLaunchModal();
+const docentWidget = new DocentWidget();
 
 function syncNetworkBadge(): void {
   const pill = document.querySelector<HTMLElement>('#pwa-status');
@@ -49,11 +51,13 @@ function renderRoute(): void {
     if (asset) {
       document.title = `${asset.title} — Genesix Patrimoine 3D`;
       document.body.classList.add('is-viewer-route');
+      docentWidget.setAsset(asset);
       const viewer = new ViewerPage(appRoot!, asset, {
         onBack: () => navigate('#/'),
         onOpenSourceModal: (targetAsset) => {
           void xrModal.open(targetAsset);
-        }
+        },
+        onOpenDocent: () => docentWidget.open(true)
       });
       viewer.mount();
       activeView = viewer;
@@ -64,12 +68,14 @@ function renderRoute(): void {
 
   document.title = 'Genesix — Catalogue 3D du Patrimoine de Carthage & Tunisie';
   document.body.classList.remove('is-viewer-route');
+  docentWidget.setAsset(null);
 
   const catalog = new CatalogPage(appRoot!, {
     onOpenAsset: (id) => navigate(`#/asset/${id}`),
     onOpenSourceModal: (asset) => {
       void xrModal.open(asset);
-    }
+    },
+    onOpenDocent: () => docentWidget.open(true)
   });
   catalog.mount();
   activeView = catalog;

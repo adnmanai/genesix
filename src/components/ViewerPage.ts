@@ -5,6 +5,7 @@ import { getLegalBadge } from '../engine/quicklook';
 export interface ViewerPageCallbacks {
   onBack: () => void;
   onOpenSourceModal: (asset: CatalogAsset) => void;
+  onOpenDocent: () => void;
 }
 
 export class ViewerPage {
@@ -54,6 +55,10 @@ export class ViewerPage {
           </div>
 
           <div class="viewer-top-right">
+            <button class="btn btn-secondary btn-sm" id="viewer-docent-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
+              <span>Guide vocal</span>
+            </button>
             <a
               class="btn btn-secondary btn-sm"
               href="${this.asset.sketchfabUrl}"
@@ -125,6 +130,9 @@ export class ViewerPage {
 
     this.root.querySelector('#viewer-back-btn')?.addEventListener('click', () => {
       this.callbacks.onBack();
+    });
+    this.root.querySelector('#viewer-docent-btn')?.addEventListener('click', () => {
+      this.callbacks.onOpenDocent();
     });
     this.root.querySelector('#viewer-ar-btn')?.addEventListener('click', () => {
       this.callbacks.onOpenSourceModal(this.asset);
