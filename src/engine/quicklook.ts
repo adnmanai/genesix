@@ -43,6 +43,9 @@ export class XRLaunchModal {
     this.backdrop.addEventListener('click', (e) => {
       if (e.target === this.backdrop) this.close();
     });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.isOpen) this.close();
+    });
     document.body.appendChild(this.backdrop);
   }
 

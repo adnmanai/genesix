@@ -632,14 +632,18 @@ export class CatalogPage {
     this.countEl.textContent = `${assets.length} ${assets.length > 1 ? 'œuvres' : 'œuvre'}`;
 
     if (assets.length === 0) {
+      const msg = this.searchQuery
+        ? `Aucune pièce ne correspond à « <strong>${this.searchQuery}</strong> ».`
+        : 'Aucune pièce ne correspond à cette combinaison de filtres.';
       this.gridEl.innerHTML = `
         <div class="empty-state">
-          <p>Aucune pièce ne correspond à « <strong>${this.searchQuery}</strong> ».</p>
+          <p>${msg}</p>
           <button class="btn btn-secondary" id="reset-filters-btn">Réinitialiser les filtres</button>
         </div>
       `;
       this.gridEl.querySelector('#reset-filters-btn')?.addEventListener('click', () => {
         this.selectedCategory = 'all';
+        this.selectedPeriod = 'all';
         this.selectedStatus = 'all';
         this.searchQuery = '';
         const input = this.root.querySelector<HTMLInputElement>('#catalog-search');
@@ -648,6 +652,9 @@ export class CatalogPage {
         if (statusSel) statusSel.value = 'all';
         this.root.querySelectorAll<HTMLButtonElement>('[data-category]').forEach((b) => {
           b.classList.toggle('is-active', b.dataset.category === 'all');
+        });
+        this.root.querySelectorAll<HTMLButtonElement>('[data-period]').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.period === 'all');
         });
         this.renderGrid();
       });
