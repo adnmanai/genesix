@@ -546,6 +546,271 @@ code,
   border-color: var(--accent);
 }
 
+/* ==========================================================================
+   Heritage Museum Extensions (Map, Legal Badges, Provenance Box)
+   ========================================================================== */
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.geo-section {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  width: 100%;
+  padding: 1.5rem 1.5rem 3rem;
+}
+
+.geo-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: stretch;
+}
+
+.tunisia-map-card {
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.tunisia-map-svg {
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  overflow: visible;
+}
+
+.tunisia-outline {
+  fill: rgba(255, 255, 255, 0.04);
+  stroke: rgba(226, 168, 86, 0.45);
+  stroke-width: 1.4;
+}
+
+.map-pin {
+  cursor: pointer;
+  outline: none;
+}
+
+.map-pin-halo {
+  fill: rgba(226, 168, 86, 0.16);
+  transition: transform 0.2s ease, fill 0.2s ease;
+}
+
+.map-pin-dot {
+  fill: var(--accent);
+  stroke: #09090b;
+  stroke-width: 1.2;
+}
+
+.map-pin-label {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  fill: var(--text-secondary);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.map-pin:hover .map-pin-label,
+.map-pin:focus .map-pin-label {
+  opacity: 1;
+  fill: var(--text);
+}
+
+.map-pin:hover .map-pin-halo,
+.map-pin:focus .map-pin-halo {
+  fill: rgba(226, 168, 86, 0.35);
+}
+
+.map-caption {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.45;
+}
+
+.site-list-panel {
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.site-list-panel h3 {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.site-chips-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.site-card-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  text-align: left;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.site-card-btn:hover {
+  border-color: var(--accent);
+  background: rgba(226, 168, 86, 0.07);
+}
+
+.site-card-btn strong {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--text);
+}
+
+.site-card-btn small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.site-gps {
+  font-size: 0.64rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.legal-box {
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.legal-box strong {
+  font-size: 0.8rem;
+}
+
+.legal-box p {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.legal-box.tone-commercial {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.07);
+}
+
+.legal-box.tone-commercial strong {
+  color: #6ee7b7;
+}
+
+.legal-box.tone-noncommercial {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.07);
+}
+
+.legal-box.tone-noncommercial strong {
+  color: #fcd34d;
+}
+
+.legal-box.tone-embed {
+  border-color: rgba(148, 163, 184, 0.3);
+  background: rgba(148, 163, 184, 0.06);
+}
+
+.mini-badge.tone-commercial {
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.38);
+}
+
+.mini-badge.tone-noncommercial {
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.geo-detail-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+}
+
+.geo-detail-box small {
+  display: block;
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.geo-detail-box strong,
+.geo-detail-box .mono {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text);
+  margin-top: 0.1rem;
+}
+
+.modal-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.map-chip {
+  color: var(--accent);
+  border-color: rgba(226, 168, 86, 0.32);
+}
+
+.map-chip:hover {
+  background: var(--accent-soft);
+}
+
+.tag-ok {
+  color: #6ee7b7 !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+
+.tag-warn {
+  color: #fcd34d !important;
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+
+@media (max-width: 900px) {
+  .geo-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .site-chips-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .hero-stage-loading {
   position: absolute;
   inset: 0;

@@ -1,56 +1,72 @@
-import { AssetCategory, CatalogAsset, XRCapabilities } from '../types';
+import { AssetCategory, CatalogAsset } from '../types';
 import {
   CATALOG_ASSETS,
   CATEGORIES,
+  TUNISIA_SITE_PINS,
+  getMapsUrl,
   getSketchfabEmbedUrl,
   resolveAssetUrl
 } from '../data/catalog';
-import { SpatialViewerEngine } from '../engine/viewer';
-import { getCapabilitySummaryLabel } from '../engine/capabilities';
+import { getLegalBadge } from '../engine/quicklook';
 
 export interface CatalogPageCallbacks {
   onOpenAsset: (assetId: string) => void;
-  onQuickAR: (asset: CatalogAsset) => void;
+  onOpenSourceModal: (asset: CatalogAsset) => void;
+}
+
+function projectTunisiaPin(lat: number, lng: number): { x: number; y: number } {
+  // Projection linéaire simple cadrée sur la Tunisie (lat 32.8..37.5, lng 7.3..11.6)
+  const x = ((lng - 7.3) / (11.6 - 7.3)) * 220 + 25;
+  const y = ((37.5 - lat) / (37.5 - 32.8)) * 260 + 20;
+  return { x, y };
 }
 
 export class CatalogPage {
   private root: HTMLElement;
   private callbacks: CatalogPageCallbacks;
-  private caps: XRCapabilities;
-  private heroViewer: SpatialViewerEngine | null = null;
   private selectedCategory: AssetCategory = 'all';
+  private selectedStatus: 'all' | 'in-situ' | 'museum' | 'downloadable' = 'all';
   private searchQuery = '';
-  private sortBy: 'featured' | 'title' | 'polygons' = 'featured';
+  private sortBy: 'featured' | 'polygons' | 'title' = 'featured';
   private featuredAsset: CatalogAsset;
   private gridEl: HTMLElement | null = null;
   private countEl: HTMLElement | null = null;
 
-  constructor(root: HTMLElement, caps: XRCapabilities, callbacks: CatalogPageCallbacks) {
+  constructor(root: HTMLElement, callbacks: CatalogPageCallbacks) {
     this.root = root;
-    this.caps = caps;
     this.callbacks = callbacks;
     this.featuredAsset = CATALOG_ASSETS.find((a) => a.featured) || CATALOG_ASSETS[0];
   }
 
   public mount(): void {
-    const capLabel = getCapabilitySummaryLabel(this.caps);
-    const heroSwitchIds = ['el-jem-amphitheatre', 'dougga-roman-theatre', 'shield-ksour-essef'];
-    const heroQuickSwitchAssets = heroSwitchIds
+    const heroIds = ['el-jem-amphitheatre', 'dougga-roman-theatre', 'shield-ksour-essef'];
+    const heroAssets = heroIds
       .map((id) => CATALOG_ASSETS.find((a) => a.id === id))
       .filter((a): a is CatalogAsset => Boolean(a));
 
-    const heritageCount = CATALOG_ASSETS.filter(
-      (a) => a.category === 'carthage' || a.category === 'tunisia'
-    ).length;
+    const downloadableCount = CATALOG_ASSETS.filter((a) => a.isDownloadable).length;
+    const inSituCount = CATALOG_ASSETS.filter((a) => a.conservationStatus === 'in-situ').length;
+    const museumCount = CATALOG_ASSETS.filter((a) => a.conservationStatus === 'museum').length;
+
+    const mapPinsSvg = TUNISIA_SITE_PINS.map((pin) => {
+      const { x, y } = projectTunisiaPin(pin.lat, pin.lng);
+      return `
+        <g class="map-pin" data-site-filter="${pin.filterQuery}" transform="translate(${x.toFixed(1)}, ${y.toFixed(1)})" role="button" tabindex="0" aria-label="${pin.label}">
+          <circle class="map-pin-halo" r="10" />
+          <circle class="map-pin-dot" r="4.2" />
+          <text class="map-pin-label" x="8" y="3">${pin.label}</text>
+        </g>
+      `;
+    }).join('');
 
     this.root.innerHTML = `
       <div class="catalog-shell">
         <header class="site-header">
           <div class="header-inner">
-            <a href="#/" class="brand-mark" aria-label="Genesix Spatial Heritage Catalog">
+            <a href="#/" class="brand-mark" aria-label="Genesix Patrimoine Tunisien 3D">
               <span class="brand-glyph" aria-hidden="true"></span>
               <span class="brand-name">GENESIX</span>
-              <span class="brand-tag">CARTHAGE · XR</span>
+              <span class="brand-tag">PATRIMOINE 3D</span>
             </a>
 
             <div class="header-search-wrap">
@@ -59,19 +75,19 @@ export class CatalogPage {
                 type="search"
                 id="catalog-search"
                 class="search-input"
-                placeholder="Search Carthage, Tanit, Bardo, Sidi Bou Said..."
-                aria-label="Search 3D assets"
+                placeholder="Rechercher Carthage, El Jem, Bardo, Dougga..."
+                aria-label="Rechercher un monument ou un artéfact"
               />
             </div>
 
             <div class="header-status-group">
-              <span class="cap-pill ${this.caps.arSupported || this.caps.vrSupported ? 'is-ready' : ''}">
+              <span class="cap-pill is-ready">
                 <span class="cap-dot"></span>
-                ${capLabel}
+                ${CATALOG_ASSETS.length} pièces documentées
               </span>
               <span class="net-pill" id="pwa-status">
                 <span class="net-dot"></span>
-                <span id="pwa-status-text">${navigator.onLine ? 'Online' : 'Offline'}</span>
+                <span id="pwa-status-text">${navigator.onLine ? 'En ligne' : 'Hors ligne'}</span>
               </span>
             </div>
           </div>
@@ -82,57 +98,53 @@ export class CatalogPage {
             <div class="hero-copy">
               <div class="hero-eyebrow">
                 <span class="eyebrow-line"></span>
-                <span>Carthage · Tunisia · AR &amp; VR Archive</span>
+                <span>Musée numérique · Carthage &amp; Tunisie</span>
               </div>
               <h1 class="hero-title">
-                Carthage &amp; Tunisian<br />
-                heritage, in 3D &amp; XR.
+                Le patrimoine tunisien<br />
+                exploré en 3D &amp; XR.
               </h1>
               <p class="hero-desc">
-                Explore <strong>${heritageCount} museum-grade 3D digital twins</strong>—up to
-                <strong>5M polygons</strong>—featuring El Jem, Dougga, Thuburbo Majus, Bulla Regia,
-                Carthage, Hannibal, the Bardo Museum, and Kairouan.
+                Une collection exclusivement dédiée à <strong>Carthage</strong> et à la
+                <strong>Tunisie</strong> : monuments UNESCO, mosaïques du Bardo, sculptures de
+                Byrsa, artéfacts puniques et architecture traditionnelle — classés par typologie,
+                avec provenance géographique, statut muséal et cadre légal d’utilisation.
               </p>
 
               <div class="hero-actions">
                 <button class="btn btn-primary" id="hero-inspect-btn">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
-                  Inspect in 3D
+                  Ouvrir la fiche 3D
                 </button>
-                <button class="btn btn-secondary" id="hero-ar-btn">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 8v8M8 12h8"/></svg>
-                  AR / Source
-                </button>
+                <a class="btn btn-secondary" href="#guide-legal">
+                  Guide des licences
+                </a>
               </div>
 
               <div class="hero-meta-bar">
                 <div class="meta-cell">
-                  <span class="meta-label">Featured</span>
+                  <span class="meta-label">Pièce à la une</span>
                   <span class="meta-value" id="hero-asset-title">${this.featuredAsset.title}</span>
                 </div>
                 <div class="meta-cell">
-                  <span class="meta-label">Origin</span>
-                  <span class="meta-value" id="hero-asset-origin">${this.featuredAsset.location || this.featuredAsset.dimensionsLabel}</span>
+                  <span class="meta-label">Localisation</span>
+                  <span class="meta-value" id="hero-asset-origin">${this.featuredAsset.currentLocation}</span>
                 </div>
                 <div class="meta-cell">
-                  <span class="meta-label">Archive</span>
-                  <span class="meta-value mono">${CATALOG_ASSETS.length} 3D Assets</span>
+                  <span class="meta-label">Inventaire</span>
+                  <span class="meta-value mono">${inSituCount} in situ · ${museumCount} musée · ${downloadableCount} libres</span>
                 </div>
               </div>
             </div>
 
             <div class="hero-stage-card">
-              <div class="hero-stage-canvas" id="hero-canvas-host" aria-label="Interactive 3D hero preview"></div>
-              <div class="hero-stage-loading is-hidden" id="hero-stage-loading">
-                <div class="progress-track"><div class="progress-fill" id="hero-progress-fill"></div></div>
-                <span id="hero-progress-text">Loading PBR stage...</span>
-              </div>
-              <div class="hero-stage-badge" id="hero-stage-badge">
+              <div class="hero-stage-canvas" id="hero-canvas-host" aria-label="Aperçu 3D interactif"></div>
+              <div class="hero-stage-badge">
                 <span class="live-dot"></span>
-                <span id="hero-stage-badge-text">Live 3D Scan · Drag to orbit</span>
+                <span>Scan 3D interactif · Glisser pour pivoter</span>
               </div>
-              <div class="hero-switcher" role="tablist" aria-label="Preview featured asset">
-                ${heroQuickSwitchAssets
+              <div class="hero-switcher" role="tablist" aria-label="Choisir le monument affiché">
+                ${heroAssets
                   .map(
                     (asset, idx) => `
                   <button
@@ -144,9 +156,9 @@ export class CatalogPage {
                     <span class="switch-swatch" style="background:${asset.accentColor}"></span>
                     <span>${
                       asset.id === 'el-jem-amphitheatre'
-                        ? 'El Jem (4.9M)'
+                        ? 'El Jem (4,9M)'
                         : asset.id === 'dougga-roman-theatre'
-                          ? 'Dougga (1.5M)'
+                          ? 'Dougga (1,5M)'
                           : 'Ksour Essef'
                     }</span>
                   </button>`
@@ -159,14 +171,14 @@ export class CatalogPage {
           <section class="catalog-section" id="catalog">
             <div class="section-header">
               <div>
-                <span class="eyebrow">Public Heritage &amp; WebXR Library</span>
-                <h2 class="section-title">Curated Showcase</h2>
+                <span class="eyebrow">Classification par type de monument</span>
+                <h2 class="section-title">Inventaire patrimonial 3D</h2>
               </div>
               <div class="section-count mono" id="catalog-count"></div>
             </div>
 
             <div class="filter-toolbar">
-              <div class="category-pills" role="tablist" aria-label="Filter by category">
+              <div class="category-pills" role="tablist" aria-label="Filtrer par type">
                 ${CATEGORIES.map(
                   (cat) => `
                   <button
@@ -180,67 +192,119 @@ export class CatalogPage {
                 ).join('')}
               </div>
 
-              <label class="sort-control">
-                <span class="sort-label">Sort</span>
-                <select id="catalog-sort" class="sort-select" aria-label="Sort assets">
-                  <option value="featured">Featured</option>
-                  <option value="title">Title (A–Z)</option>
-                  <option value="polygons">Detail (Polygons)</option>
+              <div class="toolbar-right">
+                <select id="status-filter" class="sort-select" aria-label="Filtrer par conservation ou licence">
+                  <option value="all">Tous statuts</option>
+                  <option value="in-situ">In situ (sur site)</option>
+                  <option value="museum">En musée</option>
+                  <option value="downloadable">Téléchargeables</option>
                 </select>
-              </label>
+                <select id="catalog-sort" class="sort-select" aria-label="Trier les œuvres">
+                  <option value="featured">Sélection</option>
+                  <option value="polygons">Détail (polygones)</option>
+                  <option value="title">Titre (A–Z)</option>
+                </select>
+              </div>
             </div>
 
             <div class="asset-grid" id="asset-grid"></div>
           </section>
 
-          <section class="tech-section">
+          <section class="geo-section" id="carte-sites">
             <div class="section-header">
               <div>
-                <span class="eyebrow">Heritage Archives</span>
-                <h2 class="section-title">Additional Open Research Datasets</h2>
+                <span class="eyebrow">Géolocalisation des découvertes</span>
+                <h2 class="section-title">Carte des sites en Tunisie</h2>
+              </div>
+            </div>
+
+            <div class="geo-grid">
+              <div class="tunisia-map-card">
+                <svg viewBox="0 0 280 300" class="tunisia-map-svg" aria-label="Carte interactive des sites archéologiques de Tunisie">
+                  <defs>
+                    <radialGradient id="mapGlow" cx="55%" cy="35%" r="60%">
+                      <stop offset="0%" stop-color="rgba(226,168,86,0.18)" />
+                      <stop offset="100%" stop-color="rgba(226,168,86,0)" />
+                    </radialGradient>
+                  </defs>
+                  <rect width="280" height="300" fill="url(#mapGlow)" rx="12" />
+                  <!-- Silhouette stylisée de la Tunisie -->
+                  <path
+                    class="tunisia-outline"
+                    d="M112,24 L152,22 L176,34 L182,58 L204,70 L206,96 L194,116 L206,138 L220,164 L214,188 L192,202 L198,224 L188,248 L156,282 L124,284 L96,264 L78,236 L58,204 L52,168 L64,132 L72,96 L64,62 L82,38 Z"
+                  />
+                  ${mapPinsSvg}
+                </svg>
+                <p class="map-caption">Cliquez sur un site pour filtrer instantanément les modèles 3D correspondants.</p>
+              </div>
+
+              <div class="site-list-panel">
+                <h3>Sites et musées référencés</h3>
+                <div class="site-chips-grid">
+                  ${TUNISIA_SITE_PINS.map(
+                    (pin) => `
+                    <button class="site-card-btn" data-site-filter="${pin.filterQuery}">
+                      <div>
+                        <strong>${pin.label}</strong>
+                        <small>${pin.region}</small>
+                      </div>
+                      <span class="site-gps mono">${pin.lat.toFixed(2)}°N, ${pin.lng.toFixed(2)}°E</span>
+                    </button>`
+                  ).join('')}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="tech-section" id="guide-legal">
+            <div class="section-header">
+              <div>
+                <span class="eyebrow">Droits d’auteur &amp; bonnes pratiques</span>
+                <h2 class="section-title">Comment utiliser légalement ces modèles 3D</h2>
               </div>
             </div>
 
             <div class="tech-grid">
               <article class="tech-card">
-                <div class="tech-index mono">01</div>
-                <h3>Tanit XR Virtual Museum</h3>
+                <div class="tech-index mono">CC BY 4.0</div>
+                <h3>Réutilisation libre &amp; commerciale</h3>
                 <p>
-                  Volunteer-led digital preservation scanning Carthage’s Tophet, Byrsa Hill, Roman
-                  Villas, Zaghouan Water Temple, and Kairouan under open Creative Commons licenses.
+                  Vous pouvez télécharger le GLB/OBJ, le modifier et l’intégrer dans une application
+                  AR/VR commerciale ou touristique, <strong>à condition de créditer l’auteur</strong>
+                  et de mentionner la licence Creative Commons Attribution.
                 </p>
                 <div class="tech-tags">
-                  <a href="https://tanitxr.org" target="_blank" rel="noopener noreferrer">tanitxr.org ↗</a>
-                  <a href="https://sketchfab.com/TanitXROrg" target="_blank" rel="noopener noreferrer">Sketchfab ↗</a>
+                  <span class="tag-ok">Usage commercial OK</span>
+                  <span>Crédit obligatoire</span>
                 </div>
               </article>
 
               <article class="tech-card">
-                <div class="tech-index mono">02</div>
-                <h3>Open Heritage 3D (LiDAR)</h3>
+                <div class="tech-index mono">CC BY-NC-SA 4.0</div>
+                <h3>Éducation, recherche &amp; musées</h3>
                 <p>
-                  Full terrestrial laser scan of the <strong>Amphitheatre of Carthage</strong>
-                  (7.63 GB, Leica HDS6000, EU ATHENA project, DOI: 10.26301/qkhk-s475) available for
-                  decimation and VR reconstruction.
+                  Valable pour la majorité des scans <strong>Tanit XR</strong> et du buste
+                  d’<strong>Hannibal</strong> : usage gratuit pour projets culturels, pédagogiques ou
+                  expositions non lucratives. Toute exploitation commerciale demande une autorisation.
                 </p>
                 <div class="tech-tags">
-                  <a href="https://openheritage3d.org" target="_blank" rel="noopener noreferrer">openheritage3d.org ↗</a>
-                  <span>CC BY-NC-SA</span>
+                  <span class="tag-warn">Non-commercial</span>
+                  <span>Partage à l’identique</span>
                 </div>
               </article>
 
               <article class="tech-card">
-                <div class="tech-index mono">03</div>
-                <h3>WebXR AR/VR Engine</h3>
+                <div class="tech-index mono">EMBED ONLY</div>
+                <h3>Consultation interactive seule</h3>
                 <p>
-                  Switch to the <strong>WebXR GLB Lab</strong> filter to test offline PBR models with
-                  live colorway variants, Android hit-test AR, iOS Quick Look USDZ, and Meta Quest
-                  hand-tracking VR.
+                  Les relevés 4M–5M polygones (<strong>El Jem</strong>, <strong>Dougga</strong>,
+                  <strong>Ksour Essef</strong>, <strong>Bardo</strong>) sont affichables via
+                  l’iframe officielle Sketchfab. Pour un export AR/VR hors ligne, contactez le
+                  créateur (et l’INP pour tout usage patrimonial officiel en Tunisie).
                 </p>
                 <div class="tech-tags">
-                  <span>immersive-ar</span>
-                  <span>immersive-vr</span>
-                  <span>Quick Look</span>
+                  <span class="tag-muted">Sans redistribution</span>
+                  <a href="https://openheritage3d.org" target="_blank" rel="noopener noreferrer">OpenHeritage3D ↗</a>
                 </div>
               </article>
             </div>
@@ -251,11 +315,11 @@ export class CatalogPage {
           <div class="footer-inner">
             <div class="footer-brand">
               <span class="brand-glyph small" aria-hidden="true"></span>
-              <span>GENESIX SPATIAL</span>
+              <span>GENESIX · PATRIMOINE 3D</span>
             </div>
             <p class="footer-note">
-              Carthage &amp; Tunisia scans courtesy of Tanit XR, British Museum (artfletch),
-              Arqueomodel3D, and community creators (CC BY / CC BY-NC-SA). Demo GLBs by Khronos Group.
+              Archives publiques de Carthage &amp; Tunisie (Tanit XR, aerial-cam, Goldenmadina,
+              juanbrualla, ThomasNicodeme, emilyrose, British Museum / artfletch, USF Access 3D).
             </p>
           </div>
         </footer>
@@ -272,53 +336,15 @@ export class CatalogPage {
 
   private loadHeroAsset(asset: CatalogAsset): void {
     const host = this.root.querySelector<HTMLElement>('#hero-canvas-host');
-    const loadingEl = this.root.querySelector<HTMLElement>('#hero-stage-loading');
-    const fillEl = this.root.querySelector<HTMLElement>('#hero-progress-fill');
-    const textEl = this.root.querySelector<HTMLElement>('#hero-progress-text');
-    const badgeText = this.root.querySelector<HTMLElement>('#hero-stage-badge-text');
-
     if (!host) return;
-
-    this.heroViewer?.dispose();
-    this.heroViewer = null;
     host.innerHTML = '';
-
-    if (asset.sourceType === 'sketchfab' && asset.sketchfabUid) {
-      loadingEl?.classList.add('is-hidden');
-      if (badgeText) badgeText.textContent = 'Live 3D Scan · Drag to orbit';
-      const iframe = document.createElement('iframe');
-      iframe.src = getSketchfabEmbedUrl(asset.sketchfabUid, true);
-      iframe.title = asset.title;
-      iframe.className = 'hero-embed-frame';
-      iframe.setAttribute('allow', 'autoplay; fullscreen; xr-spatial-tracking');
-      iframe.setAttribute('allowfullscreen', 'true');
-      host.appendChild(iframe);
-      return;
-    }
-
-    if (badgeText) badgeText.textContent = 'Offline WebGL · Drag to orbit';
-    this.heroViewer = new SpatialViewerEngine(host, {
-      compact: true,
-      initialPreset: 'studio',
-      autoRotate: true,
-      showStage: true,
-      enableXR: false,
-      callbacks: {
-        onProgress: (pct) => {
-          loadingEl?.classList.remove('is-hidden');
-          if (fillEl) fillEl.style.width = `${pct}%`;
-          if (textEl) textEl.textContent = `Loading PBR asset ${pct}%`;
-        },
-        onLoaded: () => {
-          loadingEl?.classList.add('is-hidden');
-        },
-        onError: (msg) => {
-          if (textEl) textEl.textContent = msg;
-        }
-      }
-    });
-
-    this.heroViewer.loadAsset(asset);
+    const iframe = document.createElement('iframe');
+    iframe.src = getSketchfabEmbedUrl(asset.sketchfabUid, true);
+    iframe.title = asset.title;
+    iframe.className = 'hero-embed-frame';
+    iframe.setAttribute('allow', 'autoplay; fullscreen; xr-spatial-tracking');
+    iframe.setAttribute('allowfullscreen', 'true');
+    host.appendChild(iframe);
   }
 
   private bindEvents(): void {
@@ -328,9 +354,17 @@ export class CatalogPage {
       this.renderGrid();
     });
 
-    const sortSelect = this.root.querySelector<HTMLSelectElement>('#catalog-sort');
-    sortSelect?.addEventListener('change', (e) => {
-      this.sortBy = (e.target as HTMLSelectElement).value as 'featured' | 'title' | 'polygons';
+    this.root.querySelector<HTMLSelectElement>('#status-filter')?.addEventListener('change', (e) => {
+      this.selectedStatus = (e.target as HTMLSelectElement).value as
+        | 'all'
+        | 'in-situ'
+        | 'museum'
+        | 'downloadable';
+      this.renderGrid();
+    });
+
+    this.root.querySelector<HTMLSelectElement>('#catalog-sort')?.addEventListener('change', (e) => {
+      this.sortBy = (e.target as HTMLSelectElement).value as 'featured' | 'polygons' | 'title';
       this.renderGrid();
     });
 
@@ -347,12 +381,22 @@ export class CatalogPage {
       });
     });
 
-    this.root.querySelector('#hero-inspect-btn')?.addEventListener('click', () => {
-      this.callbacks.onOpenAsset(this.featuredAsset.id);
+    this.root.querySelectorAll<HTMLElement>('[data-site-filter]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const query = el.dataset.siteFilter || '';
+        this.searchQuery = query.toLowerCase();
+        this.selectedCategory = 'all';
+        if (searchInput) searchInput.value = query;
+        this.root.querySelectorAll<HTMLButtonElement>('[data-category]').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.category === 'all');
+        });
+        this.renderGrid();
+        this.root.querySelector('#catalog')?.scrollIntoView({ behavior: 'smooth' });
+      });
     });
 
-    this.root.querySelector('#hero-ar-btn')?.addEventListener('click', () => {
-      this.callbacks.onQuickAR(this.featuredAsset);
+    this.root.querySelector('#hero-inspect-btn')?.addEventListener('click', () => {
+      this.callbacks.onOpenAsset(this.featuredAsset.id);
     });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-hero-asset]').forEach((btn) => {
@@ -371,7 +415,7 @@ export class CatalogPage {
         const titleEl = this.root.querySelector('#hero-asset-title');
         const originEl = this.root.querySelector('#hero-asset-origin');
         if (titleEl) titleEl.textContent = asset.title;
-        if (originEl) originEl.textContent = asset.location || asset.dimensionsLabel;
+        if (originEl) originEl.textContent = asset.currentLocation;
 
         this.loadHeroAsset(asset);
       });
@@ -380,28 +424,31 @@ export class CatalogPage {
 
   private getFilteredAssets(): CatalogAsset[] {
     let list = CATALOG_ASSETS.filter((asset) => {
-      const catMatch = this.selectedCategory === 'all' || asset.category === this.selectedCategory;
-      if (!catMatch) return false;
+      if (this.selectedCategory !== 'all' && asset.category !== this.selectedCategory) return false;
+      if (this.selectedStatus === 'in-situ' && asset.conservationStatus !== 'in-situ') return false;
+      if (this.selectedStatus === 'museum' && asset.conservationStatus !== 'museum') return false;
+      if (this.selectedStatus === 'downloadable' && !asset.isDownloadable) return false;
       if (!this.searchQuery) return true;
       const haystack = [
         asset.title,
         asset.subtitle,
-        asset.category,
-        asset.location || '',
-        asset.era || '',
+        asset.region,
+        asset.era,
+        asset.originPlace,
+        asset.currentLocation,
         asset.attribution,
-        asset.materialsSummary,
-        ...asset.extensions
+        asset.description,
+        asset.historicalContext
       ]
         .join(' ')
         .toLowerCase();
       return haystack.includes(this.searchQuery);
     });
 
-    if (this.sortBy === 'title') {
-      list = [...list].sort((a, b) => a.title.localeCompare(b.title));
-    } else if (this.sortBy === 'polygons') {
-      list = [...list].sort((a, b) => (b.faceCount ?? 0) - (a.faceCount ?? 0));
+    if (this.sortBy === 'polygons') {
+      list = [...list].sort((a, b) => b.faceCount - a.faceCount);
+    } else if (this.sortBy === 'title') {
+      list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'fr'));
     }
 
     return list;
@@ -410,23 +457,25 @@ export class CatalogPage {
   private renderGrid(): void {
     if (!this.gridEl || !this.countEl) return;
     const assets = this.getFilteredAssets();
-    this.countEl.textContent = `${assets.length} ${assets.length === 1 ? 'asset' : 'assets'}`;
+    this.countEl.textContent = `${assets.length} ${assets.length > 1 ? 'œuvres' : 'œuvre'}`;
 
     if (assets.length === 0) {
       this.gridEl.innerHTML = `
         <div class="empty-state">
-          <p>No 3D assets match "<strong>${this.searchQuery}</strong>".</p>
-          <button class="btn btn-secondary" id="reset-filters-btn">Reset filters</button>
+          <p>Aucune pièce ne correspond à « <strong>${this.searchQuery}</strong> ».</p>
+          <button class="btn btn-secondary" id="reset-filters-btn">Réinitialiser les filtres</button>
         </div>
       `;
       this.gridEl.querySelector('#reset-filters-btn')?.addEventListener('click', () => {
         this.selectedCategory = 'all';
+        this.selectedStatus = 'all';
         this.searchQuery = '';
         const input = this.root.querySelector<HTMLInputElement>('#catalog-search');
+        const statusSel = this.root.querySelector<HTMLSelectElement>('#status-filter');
         if (input) input.value = '';
+        if (statusSel) statusSel.value = 'all';
         this.root.querySelectorAll<HTMLButtonElement>('[data-category]').forEach((b) => {
-          const active = b.dataset.category === 'all';
-          b.classList.toggle('is-active', active);
+          b.classList.toggle('is-active', b.dataset.category === 'all');
         });
         this.renderGrid();
       });
@@ -435,69 +484,56 @@ export class CatalogPage {
 
     this.gridEl.innerHTML = assets
       .map((asset) => {
-        const isHeritage = asset.sourceType === 'sketchfab';
-        const metricText = isHeritage
-          ? asset.faceCount
-            ? asset.faceCount >= 1_000_000
-              ? `${(asset.faceCount / 1_000_000).toFixed(1)}M poly`
-              : `${Math.round(asset.faceCount / 1000)}k poly`
-            : '3D Scan'
-          : `${(asset.fileSizeMB ?? 0).toFixed(1)} MB`;
+        const polyText =
+          asset.faceCount >= 1_000_000
+            ? `${(asset.faceCount / 1_000_000).toFixed(1)}M poly`
+            : `${Math.round(asset.faceCount / 1000)}k poly`;
 
-        const catLabel =
-          asset.category === 'carthage'
-            ? 'Carthage'
-            : asset.category === 'tunisia'
-              ? 'Tunisia'
-              : 'WebXR GLB';
+        const statusLabel =
+          asset.conservationStatus === 'in-situ'
+            ? 'In situ'
+            : asset.conservationStatus === 'museum'
+              ? 'Musée'
+              : 'Archive';
+
+        const legal = getLegalBadge(asset.license);
 
         return `
       <article class="asset-card" data-open-asset="${asset.id}">
-        <div class="asset-media" style="--card-accent: ${asset.accentColor}">
+        <div class="asset-media">
           <img
             src="${resolveAssetUrl(asset.thumbnailFile)}"
-            alt="${asset.title} preview"
+            alt="${asset.title}"
             class="asset-thumb"
             loading="lazy"
           />
           <div class="asset-media-scrim"></div>
           <div class="asset-media-top">
-            <span class="cat-badge">${catLabel}</span>
+            <span class="cat-badge">${statusLabel}</span>
             <div class="xr-badges">
-              ${
-                isHeritage
-                  ? `<span class="mini-badge is-accent">3D Scan</span><span class="mini-badge">GLB</span>`
-                  : `<span class="mini-badge">AR</span><span class="mini-badge">VR</span>${
-                      asset.hasVariants ? '<span class="mini-badge is-accent">3 Variants</span>' : ''
-                    }`
-              }
+              <span class="mini-badge tone-${legal.tone}">${asset.isDownloadable ? 'Libre DL' : 'Embed'}</span>
             </div>
           </div>
-          <button class="card-quick-ar" data-quick-ar="${asset.id}" aria-label="${isHeritage ? `Download ${asset.title}` : `Launch ${asset.title} in AR`}">
-            ${
-              isHeritage
-                ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg> Source`
-                : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 8v8M8 12h8"/></svg> AR`
-            }
+          <button class="card-quick-ar" data-source-modal="${asset.id}" aria-label="Source et licence de ${asset.title}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+            Fiche &amp; droits
           </button>
         </div>
 
         <div class="asset-body">
           <div class="asset-title-row">
             <h3 class="asset-title">${asset.title}</h3>
-            <span class="asset-size mono">${metricText}</span>
+            <span class="asset-size mono">${polyText}</span>
           </div>
           <p class="asset-subtitle">${asset.subtitle}</p>
           <div class="asset-specs">
-            <span>${asset.location || asset.dimensionsLabel}</span>
+            <span class="geo-inline">📍 ${asset.region}</span>
             <span>·</span>
-            <span>${asset.attribution}</span>
+            <span>${asset.era}</span>
           </div>
           <div class="asset-ext-row">
-            ${asset.extensions
-              .slice(0, 3)
-              .map((ext) => `<span class="ext-chip">${ext}</span>`)
-              .join('')}
+            <span class="ext-chip">${asset.license}</span>
+            <a class="ext-chip map-chip" href="${getMapsUrl(asset.coords.lat, asset.coords.lng)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Carte ↗</a>
           </div>
         </div>
       </article>`;
@@ -507,24 +543,23 @@ export class CatalogPage {
     this.gridEl.querySelectorAll<HTMLElement>('[data-open-asset]').forEach((card) => {
       card.addEventListener('click', (e) => {
         const target = e.target as HTMLElement;
-        if (target.closest('[data-quick-ar]')) return;
+        if (target.closest('[data-source-modal]') || target.closest('a')) return;
         const id = card.dataset.openAsset;
         if (id) this.callbacks.onOpenAsset(id);
       });
     });
 
-    this.gridEl.querySelectorAll<HTMLButtonElement>('[data-quick-ar]').forEach((btn) => {
+    this.gridEl.querySelectorAll<HTMLButtonElement>('[data-source-modal]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const id = btn.dataset.quickAr;
+        const id = btn.dataset.sourceModal;
         const asset = CATALOG_ASSETS.find((a) => a.id === id);
-        if (asset) this.callbacks.onQuickAR(asset);
+        if (asset) this.callbacks.onOpenSourceModal(asset);
       });
     });
   }
 
   public dispose(): void {
-    this.heroViewer?.dispose();
-    this.heroViewer = null;
+    // Rien à libérer côté WebGL
   }
 }

@@ -1,11 +1,9 @@
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import { getAssetById } from './data/catalog';
-import { detectXRCapabilities } from './engine/capabilities';
 import { XRLaunchModal } from './engine/quicklook';
 import { CatalogPage } from './components/CatalogPage';
 import { ViewerPage } from './components/ViewerPage';
-import { XRCapabilities } from './types';
 
 const appRoot = document.querySelector<HTMLElement>('#app');
 if (!appRoot) {
@@ -13,7 +11,6 @@ if (!appRoot) {
 }
 
 let activeView: CatalogPage | ViewerPage | null = null;
-let cachedCaps: XRCapabilities | null = null;
 const xrModal = new XRLaunchModal();
 
 function syncNetworkBadge(): void {
@@ -22,20 +19,16 @@ function syncNetworkBadge(): void {
   if (!pill || !text) return;
   const online = navigator.onLine;
   pill.classList.toggle('is-offline', !online);
-  text.textContent = online ? 'Online' : 'Offline';
+  text.textContent = online ? 'En ligne' : 'Hors ligne';
 }
 
 window.addEventListener('online', syncNetworkBadge);
 window.addEventListener('offline', syncNetworkBadge);
 
-// Auto-update Service Worker with offline support
 const updateSW = registerSW({
   immediate: true,
   onNeedRefresh() {
     updateSW(true);
-  },
-  onOfflineReady() {
-    console.log('[Genesix PWA] App shell cached and ready offline.');
   }
 });
 
@@ -43,11 +36,7 @@ function navigate(hash: string): void {
   window.location.hash = hash;
 }
 
-async function renderRoute(): Promise<void> {
-  if (!cachedCaps) {
-    cachedCaps = await detectXRCapabilities();
-  }
-
+function renderRoute(): void {
   activeView?.dispose();
   activeView = null;
   xrModal.close();
@@ -58,16 +47,12 @@ async function renderRoute(): Promise<void> {
   if (assetMatch) {
     const asset = getAssetById(assetMatch[1]);
     if (asset) {
-      document.title = `${asset.title} — Genesix Spatial 3D`;
+      document.title = `${asset.title} — Genesix Patrimoine 3D`;
       document.body.classList.add('is-viewer-route');
-      const viewer = new ViewerPage(appRoot!, asset, cachedCaps, {
+      const viewer = new ViewerPage(appRoot!, asset, {
         onBack: () => navigate('#/'),
-        onOpenXRModal: (targetAsset, actions) => {
-          xrModal.open(targetAsset, cachedCaps!, {
-            onStartWebXRAR: actions.startAR,
-            onStartWebXRVR: actions.startVR,
-            activeVariant: actions.activeVariant
-          });
+        onOpenSourceModal: (targetAsset) => {
+          void xrModal.open(targetAsset);
         }
       });
       viewer.mount();
@@ -77,16 +62,13 @@ async function renderRoute(): Promise<void> {
     }
   }
 
-  document.title = 'Genesix Spatial — Carthage & Tunisia 3D, AR & VR Catalog';
+  document.title = 'Genesix — Catalogue 3D du Patrimoine de Carthage & Tunisie';
   document.body.classList.remove('is-viewer-route');
 
-  const catalog = new CatalogPage(appRoot!, cachedCaps, {
+  const catalog = new CatalogPage(appRoot!, {
     onOpenAsset: (id) => navigate(`#/asset/${id}`),
-    onQuickAR: (asset) => {
-      xrModal.open(asset, cachedCaps!, {
-        onStartWebXRAR: () => navigate(`#/asset/${asset.id}`),
-        onStartWebXRVR: () => navigate(`#/asset/${asset.id}`)
-      });
+    onOpenSourceModal: (asset) => {
+      void xrModal.open(asset);
     }
   });
   catalog.mount();
@@ -94,8 +76,5 @@ async function renderRoute(): Promise<void> {
   syncNetworkBadge();
 }
 
-window.addEventListener('hashchange', () => {
-  void renderRoute();
-});
-
-void renderRoute();
+window.addEventListener('hashchange', renderRoute);
+renderRoute();
