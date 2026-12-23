@@ -8,6 +8,7 @@ import {
   resolveAssetUrl
 } from '../data/catalog';
 import { getLegalBadge } from '../engine/quicklook';
+import { HERITAGE_BIBLIOGRAPHY, HERITAGE_GLOSSARY } from '../data/glossary';
 import {
   TIME_PERIODS,
   TimePeriodId,
@@ -20,6 +21,7 @@ export interface CatalogPageCallbacks {
   onOpenAsset: (assetId: string) => void;
   onOpenSourceModal: (asset: CatalogAsset) => void;
   onOpenDocent: () => void;
+  onStartTour: () => void;
 }
 
 function projectTunisiaPin(lat: number, lng: number): { x: number; y: number } {
@@ -127,9 +129,12 @@ export class CatalogPage {
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
                   Ouvrir la fiche 3D
                 </button>
+                <button class="btn btn-secondary" id="hero-tour-btn">
+                  Parcours guidé (10 étapes)
+                </button>
                 <button class="btn btn-secondary" id="hero-docent-btn">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
-                  Visite guidée audio
+                  Guide audio
                 </button>
                 <a class="btn btn-secondary" href="#guide-legal">
                   Guide des licences
@@ -345,6 +350,43 @@ export class CatalogPage {
               </article>
             </div>
           </section>
+          <section class="tech-section" id="glossaire">
+            <div class="section-header">
+              <div>
+                <span class="eyebrow">Médiation &amp; références</span>
+                <h2 class="section-title">Glossaire &amp; Bibliographie vérifiée</h2>
+              </div>
+            </div>
+
+            <div class="glossary-grid">
+              ${HERITAGE_GLOSSARY.map(
+                (item) => `
+                <article class="glossary-card">
+                  <div class="glossary-head">
+                    <strong>${item.term}</strong>
+                    <span class="ext-chip">${item.era}</span>
+                  </div>
+                  <p>${item.definition}</p>
+                </article>`
+              ).join('')}
+            </div>
+
+            <div class="biblio-panel">
+              <h3>Sources institutionnelles &amp; catalogues ouverts</h3>
+              <div class="biblio-list">
+                ${HERITAGE_BIBLIOGRAPHY.map(
+                  (ref) => `
+                  <a class="biblio-item" href="${ref.url}" target="_blank" rel="noopener noreferrer">
+                    <div>
+                      <strong>${ref.title}</strong>
+                      <small>${ref.author} — ${ref.source}</small>
+                    </div>
+                    <span class="biblio-arrow">↗</span>
+                  </a>`
+                ).join('')}
+              </div>
+            </div>
+          </section>
         </main>
 
         <footer class="site-footer">
@@ -454,6 +496,9 @@ export class CatalogPage {
 
     this.root.querySelector('#hero-inspect-btn')?.addEventListener('click', () => {
       this.callbacks.onOpenAsset(this.featuredAsset.id);
+    });
+    this.root.querySelector('#hero-tour-btn')?.addEventListener('click', () => {
+      this.callbacks.onStartTour();
     });
     this.root.querySelector('#hero-docent-btn')?.addEventListener('click', () => {
       this.callbacks.onOpenDocent();

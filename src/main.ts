@@ -5,6 +5,7 @@ import { XRLaunchModal } from './engine/quicklook';
 import { CatalogPage } from './components/CatalogPage';
 import { ViewerPage } from './components/ViewerPage';
 import { DocentWidget } from './components/DocentWidget';
+import { GuidedTourBar } from './components/TourBar';
 
 const appRoot = document.querySelector<HTMLElement>('#app');
 if (!appRoot) {
@@ -14,6 +15,10 @@ if (!appRoot) {
 let activeView: CatalogPage | ViewerPage | null = null;
 const xrModal = new XRLaunchModal();
 const docentWidget = new DocentWidget();
+const tourBar = new GuidedTourBar({
+  onNavigateAsset: (id) => navigate(`#/asset/${id}`),
+  onExit: () => docentWidget.close()
+});
 
 function syncNetworkBadge(): void {
   const pill = document.querySelector<HTMLElement>('#pwa-status');
@@ -52,6 +57,7 @@ function renderRoute(): void {
       document.title = `${asset.title} — Genesix Patrimoine 3D`;
       document.body.classList.add('is-viewer-route');
       docentWidget.setAsset(asset);
+      tourBar.syncWithAsset(asset.id);
       const viewer = new ViewerPage(appRoot!, asset, {
         onBack: () => navigate('#/'),
         onOpenSourceModal: (targetAsset) => {
@@ -75,7 +81,10 @@ function renderRoute(): void {
     onOpenSourceModal: (asset) => {
       void xrModal.open(asset);
     },
-    onOpenDocent: () => docentWidget.open(true)
+    onOpenDocent: () => docentWidget.open(true),
+    onStartTour: () => {
+      tourBar.start();
+    }
   });
   catalog.mount();
   activeView = catalog;
